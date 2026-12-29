@@ -24,8 +24,7 @@ video,#preview{width:100%;border-radius:14px;background:#000;display:block}
 .guide::after{content:"";position:absolute;left:12%;right:12%;top:12%;bottom:12%;border:2px dashed var(--acc);border-radius:12px;pointer-events:none}
 .btn{width:100%;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#000;font-weight:700;font-size:16px;margin-top:10px}
 .btn.sec{background:var(--card);color:var(--txt);font-weight:600}
-.btn:disabled{opacity:.5}
-.btn.danger{background:var(--bad);color:#000}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .card{background:var(--card);border-radius:14px;padding:12px;margin-top:12px}
 .row{display:flex;gap:10px;align-items:center}
 .grow{flex:1;min-width:0}
@@ -52,6 +51,7 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .guidebox b{color:var(--txt)}
 details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 .hidden{display:none !important}
+.warn{background:#2a2412;color:#ffd98a;border-radius:10px;padding:10px;font-size:13px;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--acc);color:#000;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
 </style>
@@ -70,12 +70,12 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 <section id="viewScan" class="view on">
   <div class="guide"><video id="cam" autoplay playsinline muted></video></div>
   <img id="preview" class="hidden" alt="Captura">
-  <canvas id="snap" class="hidden"></canvas>
 
   <button class="btn" id="btnCam">Activar cámara</button>
   <button class="btn" id="btnShot" style="display:none">📸 Capturar y reconocer</button>
   <button class="btn sec" id="btnFile">Usar foto (cámara nativa / galería)</button>
   <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  <canvas id="snap" class="hidden"></canvas>
 
   <div class="status" id="status">Centra la carta dentro del marco punteado y captura.</div>
 
@@ -85,7 +85,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       <div class="grow">
         <div class="muted" id="setName"></div>
         <div class="price" id="priceView">—</div>
-        <div class="muted" id="priceNote">Precio de mercado TCGplayer (USD)</div>
+        <div class="muted" id="priceNote"></div>
       </div>
     </div>
 
@@ -97,7 +97,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     <label>Nombre</label>
     <input id="inName" placeholder="Ej. Charizard ex">
     <div class="row">
-      <div class="grow"><label>Número</label><input id="inNum" placeholder="Ej. 125"></div>
+      <div class="grow"><label>Número</label><input id="inNum" placeholder="Ej. 125" inputmode="numeric"></div>
       <div class="grow"><label>Cantidad</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
     </div>
     <div class="row">
@@ -105,8 +105,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       <div class="grow"><label>Condición</label>
         <select id="cond">
           <option value="NM">NM – Near Mint</option>
-          <option value="EX">EX – Excelente</option>
-          <option value="LP">LP – Light Played</option>
+          <option value="LP">LP – Lightly Played</option>
           <option value="MP">MP – Moderately Played</option>
           <option value="HP">HP – Heavily Played</option>
           <option value="DMG">DMG – Dañada</option>
@@ -122,11 +121,10 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       <summary>Guía rápida para evaluar la condición</summary>
       <div class="guidebox" style="margin-top:8px">
         <b>NM</b>: sin desgaste visible, esquinas afiladas, bordes limpios, superficie sin rayones.<br>
-        <b>EX/LP</b>: micro-desgaste en una esquina o borde, rayón casi imperceptible.<br>
+        <b>LP</b>: micro-desgaste en una esquina o borde, rayón casi imperceptible.<br>
         <b>MP</b>: desgaste visible en bordes o esquinas, pequeños rayones o blanqueo leve.<br>
         <b>HP/DMG</b>: dobleces, rayones profundos, manchas, humedad o blanqueo fuerte.<br><br>
         Revisa además el <b>centrado</b> (proporción de bordes), la superficie con luz rasante y las cuatro esquinas.
-        Los multiplicadores de precio son una <b>estimación</b>; ajusta el valor final según tu mercado.
       </div>
     </details>
   </div>
@@ -141,7 +139,19 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   </div>
   <div id="list"></div>
   <p class="muted" id="emptyMsg">Aún no hay cartas. Escanea la primera en la pestaña Escanear.</p>
-  <button class="btn danger" id="btnClear" style="margin-top:20px;background:transparent;color:var(--bad);border:1px solid var(--bad)">Borrar todo el inventario</button>
+
+  <details style="margin-top:20px">
+    <summary>Configuración de precios (JustTCG)</summary>
+    <div class="card" style="margin-top:8px">
+      <label>Clave API de JustTCG (plan gratis: 100 consultas/día, uso personal)</label>
+      <input id="jkey" type="password" placeholder="tcg_..." autocomplete="off">
+      <button class="btn sec" id="btnSaveKey">Guardar clave en este dispositivo</button>
+      <div class="muted" id="keyState" style="margin-top:8px"></div>
+      <div class="warn">La clave se guarda solo en este navegador. No la pongas en el código de la página publicada: cualquiera que abra el sitio podría verla.</div>
+    </div>
+  </details>
+
+  <button class="btn danger" id="btnClear">Borrar todo el inventario</button>
 </section>
 </main>
 
@@ -151,18 +161,29 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const API = 'tcg_83671b23e3dc482184f087cfe4f65ea4';
-  const MULT = {NM:1, EX:0.85, LP:0.75, MP:0.6, HP:0.4, DMG:0.2};
-  const KEY = 'pokescan.inv.v1';
 
-  let inv = JSON.parse(localStorage.getItem(KEY) || '[]');
+  // Catálogo: TCGdex (gratuita, sin clave)
+  const TCGDEX = 'https://api.tcgdex.net/v2/en';
+  // Precios: JustTCG (clave gratuita del usuario)
+  const JUST = 'https://api.justtcg.com/v1';
+
+  const COND_NAME = {NM:'Near Mint', LP:'Lightly Played', MP:'Moderately Played', HP:'Heavily Played', DMG:'Damaged'};
+  // Multiplicadores de respaldo si JustTCG no trae precio para esa condición
+  const MULT = {NM:1, LP:0.75, MP:0.6, HP:0.4, DMG:0.2};
+
+  const KEY_INV = 'pokescan.inv.v2';
+  const KEY_API = 'pokescan.justtcg';
+
+  let inv = JSON.parse(localStorage.getItem(KEY_INV) || '[]');
   let stream = null;
-  let current = null;      // carta seleccionada (objeto API + _prices)
-  let snapPhoto = null;    // miniatura propia (dataURL)
+  let current = null;   // { tcg: detalle TCGdex, just: carta JustTCG|null }
+  let snapPhoto = null;
 
-  const save = () => localStorage.setItem(KEY, JSON.stringify(inv));
+  const save = () => localStorage.setItem(KEY_INV, JSON.stringify(inv));
+  const getKey = () => localStorage.getItem(KEY_API) || '';
   const usd = n => '$' + (Number(n) || 0).toFixed(2);
   const setStatus = t => $('status').textContent = t;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let toastT;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); };
@@ -194,7 +215,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       $('btnCam').textContent = 'Detener cámara';
       setStatus('Cámara lista. Centra la carta y captura.');
     } catch (e) {
-      setStatus('No se pudo abrir la cámara (¿la página usa HTTPS y permisos?). Usa "Usar foto".');
+      setStatus('No se pudo abrir la cámara (revisa HTTPS y permisos). Usa "Usar foto".');
     }
   }
   function stopCam() {
@@ -207,8 +228,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   $('btnFile').onclick = () => $('file').click();
 
   $('btnShot').onclick = () => {
-    const v = $('cam');
-    const c = $('snap');
+    const v = $('cam'), c = $('snap');
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
     processCanvas(c);
@@ -236,7 +256,6 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   }
 
   async function readCard(canvas) {
-    // Zona del nombre (parte superior de la carta) y zona del número (inferior izquierda)
     const nameArea = crop(canvas, 0.12, 0.13, 0.76, 0.11, 2);
     const numArea  = crop(canvas, 0.12, 0.80, 0.50, 0.09, 3);
     const [a, b] = await Promise.all([
@@ -244,9 +263,10 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       Tesseract.recognize(numArea, 'eng')
     ]);
     const nameLine = (a.data.text || '').split('\n')
-      .map(s => s.replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ'\-. ]/g, '').trim())
+      .map(s => s.replace(/[^A-Za-z'\-. ]/g, '').trim())
       .find(s => s.replace(/[^A-Za-z]/g, '').length >= 3) || '';
-    const m = (b.data.text || '').match(/(\d{1,3})\s*\/\s*(\d{1,3})/) || (b.data.text || '').match(/\b(\d{1,3})\b/);
+    const t = b.data.text || '';
+    const m = t.match(/(\d{1,3})\s*\/\s*(\d{1,3})/) || t.match(/\b(\d{1,3})\b/);
     return { name: nameLine.trim(), number: m ? m[1] : '' };
   }
 
@@ -257,7 +277,6 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     $('cam').classList.add('hidden');
     stopCam();
 
-    // miniatura propia para el inventario
     const mini = document.createElement('canvas');
     const s = 240 / canvas.width;
     mini.width = 240; mini.height = Math.round(canvas.height * s);
@@ -279,44 +298,84 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     }
   }
 
-  // ---------- API Pokémon TCG ----------
-  function pricesOf(card) {
-    const p = (card.tcgplayer && card.tcgplayer.prices) || {};
-    const out = {};
-    for (const k of Object.keys(p)) if (p[k] && p[k].market) out[k] = p[k].market;
-    return out;
-  }
-
-  async function fetchCards(name, num) {
-    const parts = [];
+  // ---------- Catálogo: TCGdex ----------
+  async function tcgSearch(name, num) {
     const first = (name || '').split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, '');
-    if (first) parts.push(`name:${first}*`);
-    if (num) parts.push(`number:${parseInt(num, 10)}`);
-    if (!parts.length) return [];
-    const url = `${API}?q=${encodeURIComponent(parts.join(' '))}&pageSize=24`;
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('API ' + r.status);
-    const j = await r.json();
-    let list = j.data || [];
+    if (!first) return [];
+    const r = await fetch(`${TCGDEX}/cards?name=${encodeURIComponent(first)}`);
+    if (!r.ok) throw new Error('TCGdex ' + r.status);
+    let list = await r.json();                       // [{id, localId, name, image}]
     const full = (name || '').toLowerCase().trim();
     if (full) {
       const exact = list.filter(c => c.name.toLowerCase().includes(full));
       if (exact.length) list = exact;
     }
+    if (num) {
+      const n = String(parseInt(num, 10));
+      const byNum = list.filter(c => String(parseInt(c.localId, 10)) === n);
+      if (byNum.length) list = byNum;
+    }
     return list;
   }
+  async function tcgDetail(id) {
+    const r = await fetch(`${TCGDEX}/cards/${encodeURIComponent(id)}`);
+    if (!r.ok) throw new Error('TCGdex detalle ' + r.status);
+    return r.json();
+  }
+  const tcgImg = (base, q = 'low.webp') => base ? `${base}/${q}` : '';
 
+  // ---------- Precios: JustTCG ----------
+  async function justSearch(name, setName) {
+    const key = getKey();
+    if (!key) return null;
+    const r = await fetch(`${JUST}/cards?game=Pokemon&q=${encodeURIComponent(name)}`, {
+      headers: { 'x-api-key': key }
+    });
+    if (!r.ok) throw new Error('JustTCG ' + r.status);
+    const j = await r.json();
+    const list = (j.data || []).filter(c => c.name.toLowerCase().includes(name.toLowerCase()));
+    const sn = (setName || '').toLowerCase();
+    const best = list.find(c => sn && (c.set_name || '').toLowerCase().includes(sn.split(' ')[0])) || list[0];
+    return best || null;
+  }
+  async function justRefresh(cardId) {
+    const key = getKey();
+    const r = await fetch(`${JUST}/cards?cardId=${encodeURIComponent(cardId)}`, { headers: { 'x-api-key': key } });
+    if (!r.ok) throw new Error('JustTCG ' + r.status);
+    const j = await r.json();
+    return (j.data && j.data[0]) || null;
+  }
+  // Precios por condición para una impresión (printing) concreta
+  function pricesByCond(just, printing) {
+    const out = {};
+    (just?.variants || []).forEach(v => {
+      if (printing && v.printing !== printing) return;
+      const code = Object.keys(COND_NAME).find(k => COND_NAME[k] === v.condition);
+      if (code && v.price != null) out[code] = v.price;
+    });
+    return out;
+  }
+  const printingsOf = just => [...new Set((just?.variants || []).map(v => v.printing).filter(Boolean))];
+
+  // Precio unitario para una condición, con respaldo por multiplicador
+  function unitFor(prices, cond) {
+    if (prices[cond] != null) return prices[cond];
+    if (prices.NM != null) return prices.NM * MULT[cond];
+    return 0;
+  }
+
+  // ---------- Búsqueda y vista ----------
   async function searchAndShow(name, num) {
-    const list = await fetchCards(name, num);
+    $('resultCard').classList.remove('hidden');
+    const list = await tcgSearch(name, num);
     if (!list.length) {
-      setStatus('Sin coincidencias. Corrige nombre/número y pulsa "Buscar".');
-      $('resultCard').classList.remove('hidden');
+      setStatus('Sin coincidencias en el catálogo. Corrige nombre/número y pulsa "Buscar".');
       renderCandidates([]);
       selectCard(null);
       return;
     }
     renderCandidates(list);
-    selectCard(list[0]);
+    await selectCard(list[0]);
     setStatus(`${list.length} coincidencia(s). Revisa y añade al inventario.`);
   }
 
@@ -324,46 +383,73 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     const wrap = $('cands');
     wrap.innerHTML = '';
     $('candWrap').classList.toggle('hidden', list.length < 2);
-    list.slice(0, 12).forEach(c => {
+    list.slice(0, 12).forEach((c, idx) => {
       const img = document.createElement('img');
-      img.src = c.images.small; img.alt = c.name;
-      img.onclick = () => { selectCard(c); [...wrap.children].forEach(x => x.classList.toggle('sel', x === img)); };
+      img.src = tcgImg(c.image); img.alt = c.name;
+      if (idx === 0) img.classList.add('sel');
+      img.onclick = async () => {
+        [...wrap.children].forEach(x => x.classList.toggle('sel', x === img));
+        await selectCard(c);
+      };
       wrap.appendChild(img);
     });
-    if (wrap.firstChild) wrap.firstChild.classList.add('sel');
   }
 
-  function selectCard(c) {
+  async function selectCard(c) {
+    if (!c) {
+      current = null;
+      $('cardImg').removeAttribute('src');
+      $('setName').textContent = ''; $('priceView').textContent = '—';
+      $('priceNote').textContent = ''; $('estVal').textContent = ''; $('variant').innerHTML = '';
+      return;
+    }
     $('resultCard').classList.remove('hidden');
-    if (!c) { current = null; $('cardImg').removeAttribute('src'); $('setName').textContent = ''; $('priceView').textContent = '—'; $('estVal').textContent = ''; $('variant').innerHTML = ''; return; }
-    current = { ...c, _prices: pricesOf(c) };
-    $('cardImg').src = c.images.small;
-    $('inName').value = c.name;
-    $('inNum').value = c.number;
-    $('setName').textContent = `${c.set.name} · ${c.number}/${c.set.printedTotal || '?'}`;
+    setStatus('Consultando precios…');
+    const detail = await tcgDetail(c.id);
+    let just = null;
+    try { just = await justSearch(detail.name, detail.set?.name); }
+    catch (e) { console.warn(e); }
+    current = { tcg: detail, just };
+
+    $('cardImg').src = tcgImg(detail.image, 'high.webp');
+    $('inName').value = detail.name;
+    $('inNum').value = detail.localId || '';
+    const total = detail.set?.cardCount?.official;
+    $('setName').textContent = `${detail.set?.name || ''} · ${detail.localId || '?'}${total ? '/' + total : ''}`;
+
     const vs = $('variant');
     vs.innerHTML = '';
-    const keys = Object.keys(current._prices);
-    if (!keys.length) keys.push('normal');
-    keys.forEach(k => {
-      const o = document.createElement('option');
-      o.value = k; o.textContent = k;
-      vs.appendChild(o);
+    const printings = printingsOf(just);
+    (printings.length ? printings : ['Normal']).forEach(p => {
+      const o = document.createElement('option'); o.value = p; o.textContent = p; vs.appendChild(o);
     });
-    if (current._prices.normal) vs.value = 'normal';
-    else if (current._prices.holofoil) vs.value = 'holofoil';
+
+    if (!getKey()) {
+      $('priceNote').textContent = 'Sin clave de JustTCG: solo catálogo. Configúrala en Inventario.';
+    } else if (!just) {
+      $('priceNote').textContent = 'Sin precio en JustTCG para esta carta (revisa el nombre o el número).';
+    } else {
+      $('priceNote').textContent = 'Precio por condición (JustTCG, USD)';
+    }
     updateEstimate();
+    setStatus(`Carta: ${detail.name}`);
+  }
+
+  function currentPrices() {
+    if (!current?.just) return {};
+    return pricesByCond(current.just, $('variant').value);
   }
 
   function updateEstimate() {
     if (!current) return;
-    const v = $('variant').value;
-    const unit = current._prices[v] || 0;
+    const prices = currentPrices();
     const cond = $('cond').value;
-    $('priceView').textContent = unit ? usd(unit) : 'Sin precio';
+    const unit = unitFor(prices, cond);
+    const q = parseInt($('qty').value) || 1;
+    $('priceView').textContent = unit ? usd(unit) : '—';
     $('estVal').textContent = unit
-      ? `Valor estimado (${cond}): ${usd(unit * MULT[cond])} c/u · ${usd(unit * MULT[cond] * (parseInt($('qty').value) || 1))} total`
-      : 'Sin precio de mercado disponible para esta variante.';
+      ? `Valor (${cond}): ${usd(unit)} c/u · ${usd(unit * q)} total`
+      : 'Sin precio para esta condición.';
   }
   ['variant', 'cond', 'qty'].forEach(id => $(id).addEventListener('change', updateEstimate));
   $('qty').addEventListener('input', updateEstimate);
@@ -371,28 +457,29 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   $('btnSearch').onclick = async () => {
     setStatus('Buscando…');
     try { await searchAndShow($('inName').value.trim(), $('inNum').value.trim()); }
-    catch (e) { setStatus('Error de red consultando precios.'); }
+    catch (e) { setStatus('Error de red consultando el catálogo.'); console.error(e); }
   };
 
   $('btnAdd').onclick = () => {
     if (!current) { toast('Primero identifica una carta'); return; }
     const v = $('variant').value;
+    const prices = currentPrices();
     const item = {
       uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      cardId: current.id,
-      name: current.name,
-      number: current.number,
-      set: current.set.name,
-      img: current.images.small,
-      variant: v,
+      tcgId: current.tcg.id,
+      justId: current.just?.id || null,
+      name: current.tcg.name,
+      number: current.tcg.localId || '',
+      set: current.tcg.set?.name || '',
+      img: tcgImg(current.tcg.image),
+      printing: v,
       condition: $('cond').value,
       qty: Math.max(1, parseInt($('qty').value) || 1),
-      unit: current._prices[v] || 0,
+      prices,                         // { NM, LP, MP, HP, DMG } por impresión
       photo: snapPhoto,
       added: new Date().toISOString()
     };
-    // Si ya existe misma carta, variante y condición -> sumar cantidad
-    const same = inv.find(i => i.cardId === item.cardId && i.variant === item.variant && i.condition === item.condition);
+    const same = inv.find(i => i.tcgId === item.tcgId && i.printing === item.printing && i.condition === item.condition);
     if (same) same.qty += item.qty; else inv.push(item);
     save();
     toast('Añadida al inventario ✓');
@@ -403,7 +490,8 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   };
 
   // ---------- Inventario ----------
-  const itemValue = i => i.unit * (MULT[i.condition] || 0) * i.qty;
+  const itemUnit = i => unitFor(i.prices || {}, i.condition);
+  const itemValue = i => itemUnit(i) * i.qty;
 
   function renderInv() {
     const list = $('list');
@@ -418,12 +506,12 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
         <img src="${i.photo || i.img}" alt="">
         <div class="info">
           <div class="name">${esc(i.name)}</div>
-          <div class="muted">${esc(i.set)} · #${esc(i.number)} · ${esc(i.variant)}</div>
+          <div class="muted">${esc(i.set)} · #${esc(i.number)} · ${esc(i.printing)}</div>
           <div class="row" style="margin-top:4px">
             <select data-cond>
               ${Object.keys(MULT).map(k => `<option value="${k}" ${k === i.condition ? 'selected' : ''}>${k}</option>`).join('')}
             </select>
-            <span class="muted">${usd(i.unit)} c/u</span>
+            <span class="muted">${usd(itemUnit(i))} c/u</span>
           </div>
           <div class="qty">
             <button data-d="-1">−</button><span>${i.qty}</span><button data-d="1">+</button>
@@ -442,30 +530,31 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       };
       list.appendChild(el);
     });
-    $('totalBox').innerHTML = `${usd(total)} <small>${units} carta(s) · valor estimado según condición</small>`;
+    $('totalBox').innerHTML = `${usd(total)} <small>${units} carta(s) · valor estimado por condición</small>`;
   }
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+  // Actualiza precios: 1 consulta a JustTCG por carta (plan gratis: 100/día)
   $('btnRefresh').onclick = async () => {
     if (!inv.length) return;
+    if (!getKey()) { toast('Configura primero la clave de JustTCG'); return; }
     toast('Actualizando precios…');
-    let ok = 0;
+    let ok = 0, fail = 0;
     for (const it of inv) {
+      if (!it.justId) { fail++; continue; }
       try {
-        const r = await fetch(`${API}/${it.cardId}`);
-        const j = await r.json();
-        const p = pricesOf(j.data || {});
-        if (p[it.variant]) { it.unit = p[it.variant]; ok++; }
-      } catch (e) { /* sin red: se conserva el precio anterior */ }
+        const j = await justRefresh(it.justId);
+        const p = pricesByCond(j, it.printing);
+        if (Object.keys(p).length) { it.prices = p; ok++; } else fail++;
+      } catch (e) { fail++; }
     }
     save(); renderInv();
-    toast(`${ok}/${inv.length} precios actualizados`);
+    toast(`${ok} actualizadas${fail ? ', ' + fail + ' sin datos' : ''}`);
   };
 
   $('btnCsv').onclick = () => {
     if (!inv.length) { toast('Inventario vacío'); return; }
-    const head = ['nombre','set','numero','variante','condicion','cantidad','precio_mercado_usd','valor_estimado_usd','agregado'];
-    const rows = inv.map(i => [i.name, i.set, i.number, i.variant, i.condition, i.qty, i.unit.toFixed(2), itemValue(i).toFixed(2), i.added]);
+    const head = ['nombre','set','numero','impresion','condicion','cantidad','precio_unitario_usd','valor_total_usd','agregado'];
+    const rows = inv.map(i => [i.name, i.set, i.number, i.printing, i.condition, i.qty, itemUnit(i).toFixed(2), itemValue(i).toFixed(2), i.added]);
     const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -477,9 +566,21 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     if (confirm('¿Borrar TODO el inventario? Esta acción no se puede deshacer.')) { inv = []; save(); renderInv(); }
   };
 
+  // ---------- Clave JustTCG ----------
+  function refreshKeyState() {
+    $('keyState').textContent = getKey() ? 'Clave guardada en este dispositivo ✓' : 'Sin clave: el escaneo funciona, pero no habrá precios.';
+  }
+  $('btnSaveKey').onclick = () => {
+    const v = $('jkey').value.trim();
+    if (v) localStorage.setItem(KEY_API, v); else localStorage.removeItem(KEY_API);
+    $('jkey').value = '';
+    refreshKeyState();
+    toast('Configuración guardada');
+  };
+
   // ---------- Inicio ----------
+  refreshKeyState();
   renderInv();
-  if ('serviceWorker' in navigator) { /* opcional: modo offline no incluido */ }
 })();
 </script>
 </body>
