@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PokeScan">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1115">
+<title>PokeScan – Inventario TCG</title>
+<style>
+:root{--bg:#0f1115;--card:#1b1f27;--acc:#ffcb05;--txt:#eef0f3;--mut:#9aa3b2;--ok:#3ddc84;--bad:#ff6b6b;--line:#2a3040}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+header{padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;background:#000;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:18px;margin:0;color:var(--acc)}
+nav{display:flex;gap:6px}
+nav button{background:var(--card);color:var(--txt);border:0;padding:8px 12px;border-radius:10px;font-size:14px}
+nav button.on{background:var(--acc);color:#000;font-weight:600}
+main{padding:12px;max-width:640px;margin:auto}
+.view{display:none}.view.on{display:block}
+video,#preview{width:100%;border-radius:14px;background:#000;display:block}
+.guide{position:relative}
+.guide::after{content:"";position:absolute;left:12%;right:12%;top:12%;bottom:12%;border:2px dashed var(--acc);border-radius:12px;pointer-events:none}
+.btn{width:100%;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#000;font-weight:700;font-size:16px;margin-top:10px}
+.btn.sec{background:var(--card);color:var(--txt);font-weight:600}
+.btn:disabled{opacity:.5}
+.btn.danger{background:var(--bad);color:#000}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-top:12px}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1;min-width:0}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--txt);font-size:16px}
+.thumb{width:110px;border-radius:8px;flex:none}
+.muted{color:var(--mut);font-size:13px}
+.price{font-size:24px;font-weight:700;color:var(--ok)}
+.item{display:flex;gap:10px;background:var(--card);border-radius:12px;padding:10px;margin-bottom:8px}
+.item img{width:56px;height:auto;border-radius:6px;flex:none}
+.item .info{flex:1;min-width:0}
+.item .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item select{padding:6px;font-size:14px;width:auto;margin-top:4px}
+.qty{display:flex;align-items:center;gap:8px;margin-top:6px}
+.qty button{background:var(--line);color:var(--txt);border:0;border-radius:8px;width:32px;height:32px;font-size:18px}
+.total{font-size:22px;font-weight:700;text-align:center;padding:14px;background:var(--card);border-radius:14px;margin-bottom:10px}
+.total small{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:4px}
+.status{font-size:14px;color:var(--mut);margin-top:10px;min-height:20px;text-align:center}
+.del{background:none;border:0;color:var(--bad);font-size:13px;padding:4px 0}
+.cands{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.cands img{width:100%;border-radius:6px;border:2px solid transparent;cursor:pointer}
+.cands img.sel{border-color:var(--acc)}
+.guidebox{font-size:13px;color:var(--mut);line-height:1.5}
+.guidebox b{color:var(--txt)}
+details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
+.hidden{display:none !important}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--acc);color:#000;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>PokeScan</h1>
+  <nav>
+    <button id="tabScan" class="on">Escanear</button>
+    <button id="tabInv">Inventario</button>
+  </nav>
+</header>
+
+<main>
+<!-- ===================== ESCANEAR ===================== -->
+<section id="viewScan" class="view on">
+  <div class="guide"><video id="cam" autoplay playsinline muted></video></div>
+  <img id="preview" class="hidden" alt="Captura">
+  <canvas id="snap" class="hidden"></canvas>
+
+  <button class="btn" id="btnCam">Activar cámara</button>
+  <button class="btn" id="btnShot" style="display:none">📸 Capturar y reconocer</button>
+  <button class="btn sec" id="btnFile">Usar foto (cámara nativa / galería)</button>
+  <input type="file" id="file" accept="image/*" capture="environment" hidden>
+
+  <div class="status" id="status">Centra la carta dentro del marco punteado y captura.</div>
+
+  <div class="card hidden" id="resultCard">
+    <div class="row">
+      <img id="cardImg" class="thumb" alt="Carta">
+      <div class="grow">
+        <div class="muted" id="setName"></div>
+        <div class="price" id="priceView">—</div>
+        <div class="muted" id="priceNote">Precio de mercado TCGplayer (USD)</div>
+      </div>
+    </div>
+
+    <div id="candWrap" class="hidden">
+      <label>Otras coincidencias (toca para elegir)</label>
+      <div class="cands" id="cands"></div>
+    </div>
+
+    <label>Nombre</label>
+    <input id="inName" placeholder="Ej. Charizard ex">
+    <div class="row">
+      <div class="grow"><label>Número</label><input id="inNum" placeholder="Ej. 125"></div>
+      <div class="grow"><label>Cantidad</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div class="grow"><label>Variante</label><select id="variant"></select></div>
+      <div class="grow"><label>Condición</label>
+        <select id="cond">
+          <option value="NM">NM – Near Mint</option>
+          <option value="EX">EX – Excelente</option>
+          <option value="LP">LP – Light Played</option>
+          <option value="MP">MP – Moderately Played</option>
+          <option value="HP">HP – Heavily Played</option>
+          <option value="DMG">DMG – Dañada</option>
+        </select>
+      </div>
+    </div>
+    <div class="muted" id="estVal" style="margin-top:8px"></div>
+
+    <button class="btn" id="btnAdd">Añadir al inventario</button>
+    <button class="btn sec" id="btnSearch">Buscar por nombre/número</button>
+
+    <details>
+      <summary>Guía rápida para evaluar la condición</summary>
+      <div class="guidebox" style="margin-top:8px">
+        <b>NM</b>: sin desgaste visible, esquinas afiladas, bordes limpios, superficie sin rayones.<br>
+        <b>EX/LP</b>: micro-desgaste en una esquina o borde, rayón casi imperceptible.<br>
+        <b>MP</b>: desgaste visible en bordes o esquinas, pequeños rayones o blanqueo leve.<br>
+        <b>HP/DMG</b>: dobleces, rayones profundos, manchas, humedad o blanqueo fuerte.<br><br>
+        Revisa además el <b>centrado</b> (proporción de bordes), la superficie con luz rasante y las cuatro esquinas.
+        Los multiplicadores de precio son una <b>estimación</b>; ajusta el valor final según tu mercado.
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ===================== INVENTARIO ===================== -->
+<section id="viewInv" class="view">
+  <div class="total" id="totalBox">—</div>
+  <div class="row" style="margin-bottom:10px">
+    <button class="btn sec grow" id="btnRefresh" style="margin:0">↻ Actualizar precios</button>
+    <button class="btn sec grow" id="btnCsv" style="margin:0">⤓ Exportar CSV</button>
+  </div>
+  <div id="list"></div>
+  <p class="muted" id="emptyMsg">Aún no hay cartas. Escanea la primera en la pestaña Escanear.</p>
+  <button class="btn danger" id="btnClear" style="margin-top:20px;background:transparent;color:var(--bad);border:1px solid var(--bad)">Borrar todo el inventario</button>
+</section>
+</main>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const API = 'tcg_83671b23e3dc482184f087cfe4f65ea4';
+  const MULT = {NM:1, EX:0.85, LP:0.75, MP:0.6, HP:0.4, DMG:0.2};
+  const KEY = 'pokescan.inv.v1';
+
+  let inv = JSON.parse(localStorage.getItem(KEY) || '[]');
+  let stream = null;
+  let current = null;      // carta seleccionada (objeto API + _prices)
+  let snapPhoto = null;    // miniatura propia (dataURL)
+
+  const save = () => localStorage.setItem(KEY, JSON.stringify(inv));
+  const usd = n => '$' + (Number(n) || 0).toFixed(2);
+  const setStatus = t => $('status').textContent = t;
+  let toastT;
+  const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); };
+
+  // ---------- Pestañas ----------
+  function showTab(name) {
+    const scan = name === 'scan';
+    $('viewScan').classList.toggle('on', scan);
+    $('viewInv').classList.toggle('on', !scan);
+    $('tabScan').classList.toggle('on', scan);
+    $('tabInv').classList.toggle('on', !scan);
+    if (!scan) renderInv();
+  }
+  $('tabScan').onclick = () => showTab('scan');
+  $('tabInv').onclick = () => showTab('inv');
+
+  // ---------- Cámara ----------
+  async function startCam() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      });
+      $('cam').srcObject = stream;
+      await $('cam').play();
+      $('cam').classList.remove('hidden');
+      $('preview').classList.add('hidden');
+      $('btnShot').style.display = 'block';
+      $('btnCam').textContent = 'Detener cámara';
+      setStatus('Cámara lista. Centra la carta y captura.');
+    } catch (e) {
+      setStatus('No se pudo abrir la cámara (¿la página usa HTTPS y permisos?). Usa "Usar foto".');
+    }
+  }
+  function stopCam() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    $('btnShot').style.display = 'none';
+    $('btnCam').textContent = 'Activar cámara';
+  }
+  $('btnCam').onclick = () => stream ? stopCam() : startCam();
+  $('btnFile').onclick = () => $('file').click();
+
+  $('btnShot').onclick = () => {
+    const v = $('cam');
+    const c = $('snap');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    processCanvas(c);
+  };
+  $('file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = await loadImage(URL.createObjectURL(f));
+    const c = $('snap');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    e.target.value = '';
+    processCanvas(c);
+  };
+  const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+
+  // ---------- OCR ----------
+  function crop(src, x, y, w, h, scale) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * src.width * scale);
+    c.height = Math.round(h * src.height * scale);
+    const g = c.getContext('2d');
+    g.filter = 'grayscale(1) contrast(1.4)';
+    g.drawImage(src, x * src.width, y * src.height, w * src.width, h * src.height, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  async function readCard(canvas) {
+    // Zona del nombre (parte superior de la carta) y zona del número (inferior izquierda)
+    const nameArea = crop(canvas, 0.12, 0.13, 0.76, 0.11, 2);
+    const numArea  = crop(canvas, 0.12, 0.80, 0.50, 0.09, 3);
+    const [a, b] = await Promise.all([
+      Tesseract.recognize(nameArea, 'eng'),
+      Tesseract.recognize(numArea, 'eng')
+    ]);
+    const nameLine = (a.data.text || '').split('\n')
+      .map(s => s.replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ'\-. ]/g, '').trim())
+      .find(s => s.replace(/[^A-Za-z]/g, '').length >= 3) || '';
+    const m = (b.data.text || '').match(/(\d{1,3})\s*\/\s*(\d{1,3})/) || (b.data.text || '').match(/\b(\d{1,3})\b/);
+    return { name: nameLine.trim(), number: m ? m[1] : '' };
+  }
+
+  async function processCanvas(canvas) {
+    $('resultCard').classList.add('hidden');
+    $('preview').src = canvas.toDataURL('image/jpeg', 0.9);
+    $('preview').classList.remove('hidden');
+    $('cam').classList.add('hidden');
+    stopCam();
+
+    // miniatura propia para el inventario
+    const mini = document.createElement('canvas');
+    const s = 240 / canvas.width;
+    mini.width = 240; mini.height = Math.round(canvas.height * s);
+    mini.getContext('2d').drawImage(canvas, 0, 0, mini.width, mini.height);
+    snapPhoto = mini.toDataURL('image/jpeg', 0.7);
+
+    try {
+      setStatus('Leyendo nombre y número…');
+      const ocr = await readCard(canvas);
+      $('inName').value = ocr.name;
+      $('inNum').value = ocr.number;
+      setStatus(ocr.name || ocr.number
+        ? `Detectado: ${ocr.name || '?'} ${ocr.number ? '#' + ocr.number : ''}. Buscando…`
+        : 'No pude leer el texto. Escribe el nombre y número manualmente.');
+      await searchAndShow(ocr.name, ocr.number);
+    } catch (err) {
+      setStatus('Error al leer la imagen. Intenta de nuevo con más luz.');
+      console.error(err);
+    }
+  }
+
+  // ---------- API Pokémon TCG ----------
+  function pricesOf(card) {
+    const p = (card.tcgplayer && card.tcgplayer.prices) || {};
+    const out = {};
+    for (const k of Object.keys(p)) if (p[k] && p[k].market) out[k] = p[k].market;
+    return out;
+  }
+
+  async function fetchCards(name, num) {
+    const parts = [];
+    const first = (name || '').split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, '');
+    if (first) parts.push(`name:${first}*`);
+    if (num) parts.push(`number:${parseInt(num, 10)}`);
+    if (!parts.length) return [];
+    const url = `${API}?q=${encodeURIComponent(parts.join(' '))}&pageSize=24`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('API ' + r.status);
+    const j = await r.json();
+    let list = j.data || [];
+    const full = (name || '').toLowerCase().trim();
+    if (full) {
+      const exact = list.filter(c => c.name.toLowerCase().includes(full));
+      if (exact.length) list = exact;
+    }
+    return list;
+  }
+
+  async function searchAndShow(name, num) {
+    const list = await fetchCards(name, num);
+    if (!list.length) {
+      setStatus('Sin coincidencias. Corrige nombre/número y pulsa "Buscar".');
+      $('resultCard').classList.remove('hidden');
+      renderCandidates([]);
+      selectCard(null);
+      return;
+    }
+    renderCandidates(list);
+    selectCard(list[0]);
+    setStatus(`${list.length} coincidencia(s). Revisa y añade al inventario.`);
+  }
+
+  function renderCandidates(list) {
+    const wrap = $('cands');
+    wrap.innerHTML = '';
+    $('candWrap').classList.toggle('hidden', list.length < 2);
+    list.slice(0, 12).forEach(c => {
+      const img = document.createElement('img');
+      img.src = c.images.small; img.alt = c.name;
+      img.onclick = () => { selectCard(c); [...wrap.children].forEach(x => x.classList.toggle('sel', x === img)); };
+      wrap.appendChild(img);
+    });
+    if (wrap.firstChild) wrap.firstChild.classList.add('sel');
+  }
+
+  function selectCard(c) {
+    $('resultCard').classList.remove('hidden');
+    if (!c) { current = null; $('cardImg').removeAttribute('src'); $('setName').textContent = ''; $('priceView').textContent = '—'; $('estVal').textContent = ''; $('variant').innerHTML = ''; return; }
+    current = { ...c, _prices: pricesOf(c) };
+    $('cardImg').src = c.images.small;
+    $('inName').value = c.name;
+    $('inNum').value = c.number;
+    $('setName').textContent = `${c.set.name} · ${c.number}/${c.set.printedTotal || '?'}`;
+    const vs = $('variant');
+    vs.innerHTML = '';
+    const keys = Object.keys(current._prices);
+    if (!keys.length) keys.push('normal');
+    keys.forEach(k => {
+      const o = document.createElement('option');
+      o.value = k; o.textContent = k;
+      vs.appendChild(o);
+    });
+    if (current._prices.normal) vs.value = 'normal';
+    else if (current._prices.holofoil) vs.value = 'holofoil';
+    updateEstimate();
+  }
+
+  function updateEstimate() {
+    if (!current) return;
+    const v = $('variant').value;
+    const unit = current._prices[v] || 0;
+    const cond = $('cond').value;
+    $('priceView').textContent = unit ? usd(unit) : 'Sin precio';
+    $('estVal').textContent = unit
+      ? `Valor estimado (${cond}): ${usd(unit * MULT[cond])} c/u · ${usd(unit * MULT[cond] * (parseInt($('qty').value) || 1))} total`
+      : 'Sin precio de mercado disponible para esta variante.';
+  }
+  ['variant', 'cond', 'qty'].forEach(id => $(id).addEventListener('change', updateEstimate));
+  $('qty').addEventListener('input', updateEstimate);
+
+  $('btnSearch').onclick = async () => {
+    setStatus('Buscando…');
+    try { await searchAndShow($('inName').value.trim(), $('inNum').value.trim()); }
+    catch (e) { setStatus('Error de red consultando precios.'); }
+  };
+
+  $('btnAdd').onclick = () => {
+    if (!current) { toast('Primero identifica una carta'); return; }
+    const v = $('variant').value;
+    const item = {
+      uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      cardId: current.id,
+      name: current.name,
+      number: current.number,
+      set: current.set.name,
+      img: current.images.small,
+      variant: v,
+      condition: $('cond').value,
+      qty: Math.max(1, parseInt($('qty').value) || 1),
+      unit: current._prices[v] || 0,
+      photo: snapPhoto,
+      added: new Date().toISOString()
+    };
+    // Si ya existe misma carta, variante y condición -> sumar cantidad
+    const same = inv.find(i => i.cardId === item.cardId && i.variant === item.variant && i.condition === item.condition);
+    if (same) same.qty += item.qty; else inv.push(item);
+    save();
+    toast('Añadida al inventario ✓');
+    setStatus('Lista para el siguiente escaneo.');
+    $('resultCard').classList.add('hidden');
+    $('preview').classList.add('hidden');
+    snapPhoto = null;
+  };
+
+  // ---------- Inventario ----------
+  const itemValue = i => i.unit * (MULT[i.condition] || 0) * i.qty;
+
+  function renderInv() {
+    const list = $('list');
+    list.innerHTML = '';
+    $('emptyMsg').classList.toggle('hidden', inv.length > 0);
+    let total = 0, units = 0;
+    inv.forEach(i => {
+      total += itemValue(i); units += i.qty;
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = `
+        <img src="${i.photo || i.img}" alt="">
+        <div class="info">
+          <div class="name">${esc(i.name)}</div>
+          <div class="muted">${esc(i.set)} · #${esc(i.number)} · ${esc(i.variant)}</div>
+          <div class="row" style="margin-top:4px">
+            <select data-cond>
+              ${Object.keys(MULT).map(k => `<option value="${k}" ${k === i.condition ? 'selected' : ''}>${k}</option>`).join('')}
+            </select>
+            <span class="muted">${usd(i.unit)} c/u</span>
+          </div>
+          <div class="qty">
+            <button data-d="-1">−</button><span>${i.qty}</span><button data-d="1">+</button>
+            <span class="grow" style="text-align:right;font-weight:600">${usd(itemValue(i))}</span>
+          </div>
+          <button class="del" data-del>Eliminar</button>
+        </div>`;
+      el.querySelector('[data-cond]').onchange = e => { i.condition = e.target.value; save(); renderInv(); };
+      el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+        i.qty += parseInt(b.dataset.d, 10);
+        if (i.qty <= 0) inv = inv.filter(x => x !== i);
+        save(); renderInv();
+      });
+      el.querySelector('[data-del]').onclick = () => {
+        if (confirm(`¿Eliminar ${i.name}?`)) { inv = inv.filter(x => x !== i); save(); renderInv(); }
+      };
+      list.appendChild(el);
+    });
+    $('totalBox').innerHTML = `${usd(total)} <small>${units} carta(s) · valor estimado según condición</small>`;
+  }
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  $('btnRefresh').onclick = async () => {
+    if (!inv.length) return;
+    toast('Actualizando precios…');
+    let ok = 0;
+    for (const it of inv) {
+      try {
+        const r = await fetch(`${API}/${it.cardId}`);
+        const j = await r.json();
+        const p = pricesOf(j.data || {});
+        if (p[it.variant]) { it.unit = p[it.variant]; ok++; }
+      } catch (e) { /* sin red: se conserva el precio anterior */ }
+    }
+    save(); renderInv();
+    toast(`${ok}/${inv.length} precios actualizados`);
+  };
+
+  $('btnCsv').onclick = () => {
+    if (!inv.length) { toast('Inventario vacío'); return; }
+    const head = ['nombre','set','numero','variante','condicion','cantidad','precio_mercado_usd','valor_estimado_usd','agregado'];
+    const rows = inv.map(i => [i.name, i.set, i.number, i.variant, i.condition, i.qty, i.unit.toFixed(2), itemValue(i).toFixed(2), i.added]);
+    const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'inventario_pokemon.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  $('btnClear').onclick = () => {
+    if (confirm('¿Borrar TODO el inventario? Esta acción no se puede deshacer.')) { inv = []; save(); renderInv(); }
+  };
+
+  // ---------- Inicio ----------
+  renderInv();
+  if ('serviceWorker' in navigator) { /* opcional: modo offline no incluido */ }
+})();
+</script>
+</body>
+</html>
