@@ -58,7 +58,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 </head>
 <body>
 <header>
-  <h1>PokeScan</h1>
+  <h1>PokeScan <span id="ver" class="muted" style="font-size:12px;font-weight:400"></span></h1>
   <nav>
     <button id="tabScan" class="on">Escanear</button>
     <button id="tabInv">Inventario</button>
@@ -183,6 +183,8 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 
   const KEY_INV = 'pokescan.inv.v2';
   const KEY_API = 'pokescan.justtcg';
+  // Se reemplaza automáticamente por el tag de GitHub al desplegar (ver .github/workflows/pages.yml)
+  const APP_VERSION = '__APP_VERSION__';
 
   let inv = JSON.parse(localStorage.getItem(KEY_INV) || '[]');
   let stream = null;
@@ -632,6 +634,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   // ---------- Inicio ----------
   refreshKeyState();
   renderInv();
+  $('ver').textContent = APP_VERSION.startsWith('__') ? 'dev' : APP_VERSION;
 })();
 </script>
 </body>
