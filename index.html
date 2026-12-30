@@ -68,6 +68,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
 <main>
 <!-- ===================== ESCANEAR ===================== -->
 <section id="viewScan" class="view on">
+  <div class="guidebox" style="margin-bottom:8px">Encuadra la carta <b>completa</b>, incluido el borde superior, sin reflejos y con buena luz.</div>
   <div class="guide"><video id="cam" autoplay playsinline muted></video></div>
   <img id="preview" class="hidden" alt="Captura">
 
@@ -78,6 +79,15 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   <canvas id="snap" class="hidden"></canvas>
 
   <div class="status" id="status">Centra la carta dentro del marco punteado y captura.</div>
+
+  <details>
+    <summary>Depuración</summary>
+    <div class="guidebox" style="margin-top:8px">
+      <pre id="dbg" style="white-space:pre-wrap;word-break:break-all;max-height:240px;overflow:auto;margin:0"></pre>
+    </div>
+    <button class="btn sec" id="btnProbe">Probar conexión a las APIs</button>
+    <button class="btn sec" id="btnDbgClear">Limpiar registro</button>
+  </details>
 
   <div class="card hidden" id="resultCard">
     <div class="row">
@@ -188,6 +198,15 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); };
 
+  // ---------- Registro de depuración ----------
+  const dbgEl = $('dbg');
+  const dbg = (...a) => {
+    const line = new Date().toLocaleTimeString() + '  ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ');
+    dbgEl.textContent = (line + '\n' + dbgEl.textContent).slice(0, 5000);
+    console.log(line);
+  };
+  $('btnDbgClear').onclick = () => { dbgEl.textContent = ''; };
+
   // ---------- Pestañas ----------
   function showTab(name) {
     const scan = name === 'scan';
@@ -267,7 +286,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
       .find(s => s.replace(/[^A-Za-z]/g, '').length >= 3) || '';
     const t = b.data.text || '';
     const m = t.match(/(\d{1,3})\s*\/\s*(\d{1,3})/) || t.match(/\b(\d{1,3})\b/);
-    return { name: nameLine.trim(), number: m ? m[1] : '' };
+    return { name: nameLine.trim(), number: m ? m[1] : '', rawName: a.data.text || '', rawNum: t };
   }
 
   async function processCanvas(canvas) {
@@ -286,25 +305,40 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     try {
       setStatus('Leyendo nombre y número…');
       const ocr = await readCard(canvas);
+      dbg('OCR nombre crudo:', ocr.rawName.trim());
+      dbg('OCR número crudo:', ocr.rawNum.trim());
+      dbg('Interpretado:', { name: ocr.name, number: ocr.number });
       $('inName').value = ocr.name;
       $('inNum').value = ocr.number;
-      setStatus(ocr.name || ocr.number
-        ? `Detectado: ${ocr.name || '?'} ${ocr.number ? '#' + ocr.number : ''}. Buscando…`
-        : 'No pude leer el texto. Escribe el nombre y número manualmente.');
+      if (!ocr.name && !ocr.number) {
+        $('resultCard').classList.remove('hidden');
+        setStatus('No pude leer nombre ni número. Escríbelos abajo y pulsa "Buscar".');
+        return;
+      }
+      if (!ocr.name) setStatus(`Solo leí el número #${ocr.number}. Buscando por número…`);
+      else setStatus(`Detectado: ${ocr.name} ${ocr.number ? '#' + ocr.number : ''}. Buscando…`);
       await searchAndShow(ocr.name, ocr.number);
     } catch (err) {
-      setStatus('Error al leer la imagen. Intenta de nuevo con más luz.');
-      console.error(err);
+      dbg('ERROR al reconocer:', String(err));
+      setStatus('Falló la consulta al catálogo. Revisa Depuración.');
     }
   }
 
   // ---------- Catálogo: TCGdex ----------
   async function tcgSearch(name, num) {
     const first = (name || '').split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, '');
-    if (!first) return [];
-    const r = await fetch(`${TCGDEX}/cards?name=${encodeURIComponent(first)}`);
+    let url;
+    if (first) url = `${TCGDEX}/cards?name=${encodeURIComponent(first)}`;
+    else if (num) url = `${TCGDEX}/cards?localId=${encodeURIComponent(String(parseInt(num, 10)))}`;
+    else { dbg('Sin nombre ni número: no se consulta el catálogo'); return []; }
+    dbg('GET', url);
+    let r;
+    try { r = await fetch(url); }
+    catch (e) { dbg('Error de red TCGdex:', String(e)); throw new Error('TCGdex red: ' + e); }
+    dbg('TCGdex HTTP', r.status);
     if (!r.ok) throw new Error('TCGdex ' + r.status);
     let list = await r.json();                       // [{id, localId, name, image}]
+    dbg('Resultados brutos:', list.length);
     const full = (name || '').toLowerCase().trim();
     if (full) {
       const exact = list.filter(c => c.name.toLowerCase().includes(full));
@@ -319,6 +353,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   }
   async function tcgDetail(id) {
     const r = await fetch(`${TCGDEX}/cards/${encodeURIComponent(id)}`);
+    dbg('GET detalle TCGdex HTTP', r.status);
     if (!r.ok) throw new Error('TCGdex detalle ' + r.status);
     return r.json();
   }
@@ -328,9 +363,10 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   async function justSearch(name, setName) {
     const key = getKey();
     if (!key) return null;
-    const r = await fetch(`${JUST}/cards?game=Pokemon&q=${encodeURIComponent(name)}`, {
-      headers: { 'x-api-key': key }
-    });
+    const url = `${JUST}/cards?game=Pokemon&q=${encodeURIComponent(name)}`;
+    dbg('GET', url);
+    const r = await fetch(url, { headers: { 'x-api-key': key } });
+    dbg('JustTCG HTTP', r.status);
     if (!r.ok) throw new Error('JustTCG ' + r.status);
     const j = await r.json();
     const list = (j.data || []).filter(c => c.name.toLowerCase().includes(name.toLowerCase()));
@@ -408,7 +444,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     const detail = await tcgDetail(c.id);
     let just = null;
     try { just = await justSearch(detail.name, detail.set?.name); }
-    catch (e) { console.warn(e); }
+    catch (e) { dbg('JustTCG error:', String(e)); }
     current = { tcg: detail, just };
 
     $('cardImg').src = tcgImg(detail.image, 'high.webp');
@@ -457,7 +493,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
   $('btnSearch').onclick = async () => {
     setStatus('Buscando…');
     try { await searchAndShow($('inName').value.trim(), $('inNum').value.trim()); }
-    catch (e) { setStatus('Error de red consultando el catálogo.'); console.error(e); }
+    catch (e) { dbg('ERROR búsqueda manual:', String(e)); setStatus('Falló la consulta al catálogo. Revisa Depuración.'); }
   };
 
   $('btnAdd').onclick = () => {
@@ -576,6 +612,21 @@ details summary{cursor:pointer;color:var(--acc);font-size:14px;margin-top:10px}
     $('jkey').value = '';
     refreshKeyState();
     toast('Configuración guardada');
+  };
+
+  // ---------- Prueba de conexión ----------
+  $('btnProbe').onclick = async () => {
+    dbg('--- Prueba de conexión ---');
+    try {
+      const r = await fetch(`${TCGDEX}/cards?name=Vulpix`);
+      dbg('TCGdex HTTP', r.status);
+    } catch (e) { dbg('TCGdex no responde:', String(e)); }
+    const key = getKey();
+    if (!key) { dbg('Sin clave JustTCG: no se prueba'); return; }
+    try {
+      const r = await fetch(`${JUST}/cards?game=Pokemon&q=Vulpix`, { headers: { 'x-api-key': key } });
+      dbg('JustTCG HTTP', r.status);
+    } catch (e) { dbg('JustTCG no responde:', String(e)); }
   };
 
   // ---------- Inicio ----------
