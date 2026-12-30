@@ -1,4 +1,4 @@
-# Watcher
+# Watcher Pokemon
 
 App web para escanear cartas Pokémon TCG con la cámara del iPhone, llevar un inventario y estimar su valor según la condición. Es un único archivo HTML (`index.html`) que funciona en Safari y se puede añadir a la pantalla de inicio.
 
